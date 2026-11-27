@@ -7,7 +7,10 @@ set -e
 root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 cd "$root"
 
-git fetch -q origin docs:refs/remotes/origin/docs 2>/dev/null || true
+# single-branch clones only fetch one branch; make sure docs is fetched too
+spec=+refs/heads/docs:refs/remotes/origin/docs
+git config --get-all remote.origin.fetch | grep -qxF "$spec" || git config --add remote.origin.fetch "$spec"
+git fetch -q origin 2>/dev/null || true
 
 if [ ! -e docs/.git ]; then
     if git show-ref -q --verify refs/heads/docs; then
