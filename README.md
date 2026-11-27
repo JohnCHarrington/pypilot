@@ -32,5 +32,6 @@ Commit and push documentation changes from inside `docs/`; `git -C docs push`.
 
 The `pypilot` cloud environment's setup script fetches this branch and runs
 `cloud-setup.sh`, which mounts this worktree and installs the latest
-`mattpocock-skills` plugin from github.com/mattpocock/skills. Change setup by
+`mattpocock-skills` plugin from github.com/mattpocock/skills. Each run logs to
+`~/.claude/cloud-setup.log`; check it first if a skill is missing. Change setup by
 editing `cloud-setup.sh` here; the environment's own script never needs to change.
