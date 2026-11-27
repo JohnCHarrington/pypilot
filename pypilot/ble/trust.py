@@ -118,7 +118,9 @@ class PilotTrust:
     Installed as PilotHandshake.hello_handlers[TRUST_HELLO] (see
     trust_manager.TrustManager.attach). begin(name) starts the trust request
     or raises the refusal alert; it returns a request with .code (6 digits),
-    .expiry (seconds), .failed() for a failed code check and
+    .expiry (seconds), .code_entered() when the client starts the rounds
+    (raises the expired alert if the code is too old), .failed() for a
+    failed code check and
     .trusted(public_key) -> client id bytes once the client proved the code
     and its key.
     '''
@@ -147,6 +149,8 @@ class PilotTrust:
 
     def _commit(self, record_type, body):
         self.client_commitment = round_fields(body, TRUST_COMMIT, self.round, COMMITMENT_SIZE)
+        if self.round == 0:
+            self.request.code_entered()  # raises expired once the code is too old
         self.transcript.add(bytes(body))
         self.nonce = os.urandom(NONCE_SIZE)
         own = commitment(self.nonce, self.eP, self.eC, self.bits[self.round])
