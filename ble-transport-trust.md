@@ -1,8 +1,10 @@
 # BLE transport: trust and authentication
 
-Status: **designed, not implemented.** This covers authentication only. The GATT layout,
-framing and server integration are still to be designed. Why it is done at the application
-layer: [ADR-0001](adr/0001-ble-transport-application-layer-trust.md). Terms are defined in
+Status: **designed, not implemented.** The full spec (GATT layout, record format,
+handshakes, bridge process, bandwidth handling, tests) is
+[issue #3](https://github.com/JohnCHarrington/pypilot/issues/3); this note keeps the
+trust decisions. Why authentication is done at the application layer:
+[ADR-0001](adr/0001-ble-transport-application-layer-trust.md). Terms are defined in
 [GLOSSARY.md](GLOSSARY.md).
 
 ## Scope
