@@ -27,3 +27,10 @@ sh -c "$(git show origin/docs:setup-docs-worktree.sh)"
 or, once the worktree exists, `sh docs/setup-docs-worktree.sh`. It is idempotent.
 
 Commit and push documentation changes from inside `docs/`; `git -C docs push`.
+
+## Cloud sessions
+
+The `pypilot` cloud environment's setup script fetches this branch and runs
+`cloud-setup.sh`, which mounts this worktree and installs the latest
+`mattpocock-skills` plugin from github.com/mattpocock/skills. Change setup by
+editing `cloud-setup.sh` here; the environment's own script never needs to change.

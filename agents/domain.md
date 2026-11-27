@@ -12,12 +12,13 @@ never contain these files.
 - **ADRs**: `docs/adr/`
 - **Agent instructions**: `docs/CLAUDE.md` (the root `CLAUDE.md` is a local symlink to it)
 
-**Never create or edit `GLOSSARY.md`, `CONTEXT.md`, `CONTEXT-MAP.md`, `CLAUDE.md`, an ADR or any
-other documentation at the repo root or anywhere outside `docs/`.** The glossary is called
-`GLOSSARY.md`, not `CONTEXT.md`: when a skill (such as `/domain-modeling`) says "`CONTEXT.md`",
-read and write `docs/GLOSSARY.md` instead. When it says "write to `docs/adr/`", that is
-`docs/adr/` in the worktree. Commit and push from inside the worktree: `git -C docs commit` and
-`git -C docs push`. Never commit documentation on a code branch.
+**Never create or edit `GLOSSARY.md`, `GLOSSARY-MAP.md`, `CONTEXT.md`, `CLAUDE.md`, an ADR or any
+other documentation at the repo root or anywhere outside `docs/`.** When a skill (such as
+`/domain-modeling`) says "`GLOSSARY.md` at the repo root", read and write `docs/GLOSSARY.md`
+instead. Older skill versions call the glossary `CONTEXT.md`; that is also `docs/GLOSSARY.md`.
+When a skill says "`docs/adr/`", that is `docs/adr/` in the worktree. Commit and push from inside
+the worktree: `git -C docs commit` and `git -C docs push`. Never commit documentation on a code
+branch.
 
 ## Before exploring, read these
 
