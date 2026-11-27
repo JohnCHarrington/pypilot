@@ -11,7 +11,9 @@ established it opens its own localhost TCP connection to the pypilot server
                     queue; lines are taken from it as the link has room
 
 Before the session is established only handshake records are accepted. A
-handshake that takes longer than HANDSHAKE_TIMEOUT gets the timeout alert.
+handshake that takes longer than HANDSHAKE_TIMEOUT gets the timeout alert
+(or handshake.timeout, if the handshake sets one: a trust request waits for
+the user to type the trust code).
 
 The outgoing queue is replaceable (Session(queue=...)): any object with
 push(line), pop() -> line or None and len(). push may raise record.Alert
@@ -170,7 +172,7 @@ class Session:
             if self.channel.closing:
                 return
             if not self.established:
-                if self.clock() - self.started > HANDSHAKE_TIMEOUT:
+                if self.clock() - self.started > getattr(self.handshake, 'timeout', HANDSHAKE_TIMEOUT):
                     raise Alert(TIMEOUT, 'handshake not finished in time')
             else:
                 self._flush_server()

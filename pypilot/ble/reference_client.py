@@ -15,21 +15,45 @@ Call poll() regularly (recvdata does). `established`, `closed`, and `alert`
 A pilot that cannot prove the stored pilot identity is refused with the
 identity alert ("pilot identity changed"); the client never offers to
 accept the new identity.
+
+BLEClient.request_trust(connection, identity, name) makes a trust request
+instead: once `trust_pending` (seconds until the code expires) is set, ask
+the user for the trust code and call enter_code(code). When the client is
+established, `pilot_identity` is the pilot identity public key to store.
 """
 from . import handshake as hs
+from . import trust
 from .record import DATA, PROTOCOL, Alert, RecordChannel
 
 
 class BLEClient:
-    def __init__(self, connection, identity, pilot_identity):
+    def __init__(self, connection, identity, pilot_identity, handshake=None):
         '''identity: this client's private key; pilot_identity: the trusted pilot's public key'''
-        self.handshake = hs.ClientHandshake(identity, pilot_identity)
+        self.handshake = handshake or hs.ClientHandshake(identity, pilot_identity)
         self.established = False
         self.out_buffer = bytearray()
         self.in_buffer = bytearray()
         self.channel = RecordChannel(connection, self._record)
         self._apply(self.handshake.start())
         self.channel.flush()
+
+    @classmethod
+    def request_trust(cls, connection, identity, name):
+        '''a new client asking the pilot to trust it'''
+        return cls(connection, identity, None, handshake=trust.ClientTrust(identity, name))
+
+    @property
+    def trust_pending(self):
+        '''seconds until the trust code expires, once the pilot is waiting for it'''
+        return getattr(self.handshake, 'pending', None)
+
+    def enter_code(self, code):
+        self._apply(self.handshake.enter_code(code))
+        self.channel.flush()
+
+    @property
+    def pilot_identity(self):
+        return self.handshake.pilot_identity
 
     @property
     def closed(self):

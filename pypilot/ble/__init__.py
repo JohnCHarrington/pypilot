@@ -7,6 +7,8 @@ Modules:
   record            records over the byte stream, AES-GCM, alerts (RecordChannel)
   crypto            the P-256 / SHA-256 / HKDF primitives
   handshake         the handshakes as pure state machines, pilot and client
+  trust             the trust request exchange as pure state machines, pilot and client
+  trust_manager     pending trust requests, trust codes and the ble.trust.* values
   session           one per BLE connection on the pilot, with its own server connection
   reference_client  the Python reference client library
 """

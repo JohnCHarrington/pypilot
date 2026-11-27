@@ -18,7 +18,7 @@ P-256 points, signatures raw 64-byte r || s (see crypto.py).
   CONNECT_HELLO  0x01  version (1) | eC (65)
   CONNECT_PILOT  0x02  eP (65) | sigP (64)
   CONNECT_CLIENT 0x03  client id (16) | sigC (64)
-  TRUST_*        0x10-0x15, the trust request (spec #3), not handled here yet
+  TRUST_*        0x10-0x15, the trust request: see trust.py
 
 Connect handshake (spec #3):
   sigP = sign(pilot identity, SHA-256("pypilot-ble connect pilot v1" | eC | eP))

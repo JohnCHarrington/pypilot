@@ -7,6 +7,9 @@ D-Bus failure can never take down the autopilot. ble.enabled is a runtime
 switch: with it off the bridge keeps running (so clients can switch it on)
 but does not start the BLE link.
 
+Trust requests and the ble.trust.* values are the trust manager's
+(trust_manager.py); the bridge attaches it to every connection's handshake.
+
 The bridge takes the BLE link (link.py) and a clock as arguments, so tests
 run it on the in-memory link with an injected clock. It opens the link
 while enabled and runs one Session (session.py) per connection.
@@ -75,6 +78,8 @@ class BLEBridge:
             self.identity.set(self.trust_store.fingerprint())
         except Exception as e:
             self.trust_store_error = f'trust store: {e}'
+        from .trust_manager import TrustManager
+        self.trust = TrustManager(self.client, self.trust_store, clock=self.clock)
 
         self.settings_start_time = self.pending_time = self.clock()
         self.pending_settings = None
@@ -129,6 +134,7 @@ class BLEBridge:
         from .handshake import PilotHandshake
         from .session import Session
         handshake = PilotHandshake(self.trust_store.identity, self.lookup_client)
+        self.trust.attach(handshake, connection)
         self.sessions.append(Session(connection, handshake, self.clock))
 
     def poll_sessions(self):
@@ -137,6 +143,7 @@ class BLEBridge:
         for session in self.sessions:
             session.poll()
         self.sessions = [s for s in self.sessions if not s.closed]
+        self.trust.poll()
         self.watch_session_fds()
 
     def watch_session_fds(self):
