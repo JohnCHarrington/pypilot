@@ -86,7 +86,8 @@ class BLEBridge:
         except Exception as e:
             self.trust_store_error = f'trust store: {e}'
         from .trust_manager import TrustManager
-        self.trust = TrustManager(self.client, self.trust_store, clock=self.clock, wall_clock=self.wall_clock)
+        self.trust = TrustManager(self.client, self.trust_store, clock=self.clock, wall_clock=self.wall_clock,
+                                  abort=self.abort_connection)
 
         from .access import Access
         self.access = Access(register, self.trust_store, self.wall_clock)
@@ -167,6 +168,12 @@ class BLEBridge:
         self.trust.attach(handshake, connection)
         self.sessions.append(Session(connection, handshake, self.clock))
         self.update_advertising()
+
+    def abort_connection(self, connection, code, detail):
+        '''send the alert on this connection's session and close it'''
+        for session in self.sessions:
+            if session.channel.connection is connection:
+                session.abort(code, detail)
 
     def refuse(self, connection, code, detail):
         '''send a new connection an alert and close it, without a session'''

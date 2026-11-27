@@ -162,6 +162,9 @@ class Request:
         self.code, self.expiry = code, 120
         self.ended = False
 
+    def code_entered(self):
+        pass
+
     def failed(self):
         self.ended = True
 
