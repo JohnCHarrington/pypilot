@@ -18,6 +18,26 @@ The repo is **`JohnCHarrington/pypilot`**, a fork of `pypilot/pypilot`. Pass `--
 
 File issues only into `JohnCHarrington/pypilot`. **Never file into, comment on, label or otherwise touch the upstream `pypilot/pypilot`**, and never into `mattpocock/skills` (the repo these skills come from). In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view JohnCHarrington/pypilot --json nameWithOwner`.
 
+## In Claude Code cloud sessions: REST only
+
+Cloud sessions block GitHub's GraphQL API, and most `gh issue` / `gh pr` / `gh label list`
+commands use it, so they fail with `HTTP 403: GitHub GraphQL is not available`. There, use the
+REST API through `gh api` (or the GitHub MCP tools) instead:
+
+| Instead of | Use |
+| --- | --- |
+| `gh issue create` | `gh api repos/JohnCHarrington/pypilot/issues -f title='...' -f body='...' -f 'labels[]=needs-triage'` |
+| `gh issue view <n>` | `gh api repos/JohnCHarrington/pypilot/issues/<n>` and `.../issues/<n>/comments` |
+| `gh issue list` | `gh api 'repos/JohnCHarrington/pypilot/issues?state=open&labels=<label>' --paginate` (drop entries that have a `pull_request` key) |
+| `gh issue comment <n>` | `gh api repos/JohnCHarrington/pypilot/issues/<n>/comments -f body='...'` |
+| `--add-label` / `--remove-label` | `gh api repos/JohnCHarrington/pypilot/issues/<n>/labels -f 'labels[]=<label>'` / `gh api -X DELETE repos/JohnCHarrington/pypilot/issues/<n>/labels/<label>` |
+| `gh issue close <n>` | comment first, then `gh api -X PATCH repos/JohnCHarrington/pypilot/issues/<n> -f state=closed -f state_reason=completed` |
+| `gh issue edit <n> --add-assignee @me` | `gh api repos/JohnCHarrington/pypilot/issues/<n>/assignees -f 'assignees[]=<login>'` |
+| `gh label list` | `gh api repos/JohnCHarrington/pypilot/labels --paginate --jq '.[].name'` |
+
+The sub-issue, blocking and blocker-count `gh api` commands above are already REST and work as
+written.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
