@@ -7,6 +7,7 @@ Key material lives only here; it is never published as a pypilot value.
 import hashlib
 import json
 import os
+import time
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -71,6 +72,27 @@ class TrustStore:
     def fingerprint(self):
         '''the pilot identity fingerprint as hex'''
         return fingerprint(self.identity.public_key()).hex()
+
+    def add_client(self, public_key, name='', address='', now=None):
+        '''store a trusted client and save; returns its client id as hex'''
+        client_id = fingerprint(public_key)[:16].hex()
+        self.clients[client_id] = {
+            'public_key': public_key_bytes(public_key).hex(),
+            'name': name,
+            'address': address,
+            'trusted': time.time() if now is None else now,
+            'last_connected': None,
+        }
+        self.save()
+        return client_id
+
+    def client_public_key(self, client_id):
+        '''the public key of a trusted client (client id as bytes), or None'''
+        client = self.clients.get(bytes(client_id).hex())
+        if not client:
+            return None
+        return ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(),
+                                                            bytes.fromhex(client['public_key']))
 
     def save(self):
         '''atomically replace the file: write a 0600 temporary file, fsync, rename'''

@@ -6,6 +6,10 @@ BLEBridge is the bridge itself, which runs in its own process so a BlueZ or
 D-Bus failure can never take down the autopilot. ble.enabled is a runtime
 switch: with it off the bridge keeps running (so clients can switch it on)
 but does not start the BLE link.
+
+The bridge takes the BLE link (link.py) and a clock as arguments, so tests
+run it on the in-memory link with an injected clock. It opens the link
+while enabled and runs one Session (session.py) per connection.
 """
 import asyncio
 import importlib
@@ -44,8 +48,12 @@ class BLEBridge:
     SETTINGS_SETTLE_TIME = 1.0
     SETTINGS_MAX_WAIT = 10.0
 
-    def __init__(self, client, trust_store_path=None, clock=time.monotonic):
+    def __init__(self, client, trust_store_path=None, clock=time.monotonic, link=None):
         self.client = client  # a pipe client: the bridge owns the ble.* values
+        self.link = link  # the BLE link; None until the BlueZ link exists
+        self.sessions = []
+        self.loop = None
+        self.watched_fds = set()
         self.trust_store_path = trust_store_path
         self.clock = clock
         self.trust_store = None
@@ -96,11 +104,51 @@ class BLEBridge:
             return
         self.applied = enabled
         if not enabled:
+            self.close_link()
             self.set_status('disabled', 'ble.enabled is off')
         elif self.trust_store_error:
             self.set_status('error: ' + self.trust_store_error)
         else:
-            self.set_status('enabled')  # the BLE link is not wired up yet
+            if self.link:
+                self.link.open(self.connection_opened)
+            self.set_status('enabled')
+
+    def close_link(self):
+        if self.link and self.link.is_open:
+            self.link.close()
+        for session in self.sessions:
+            session.close()
+        self.poll_sessions()
+
+    # -- sessions ---------------------------------------------------------
+
+    def lookup_client(self, client_id):
+        return self.trust_store.client_public_key(client_id)
+
+    def connection_opened(self, connection):
+        from .handshake import PilotHandshake
+        from .session import Session
+        handshake = PilotHandshake(self.trust_store.identity, self.lookup_client)
+        self.sessions.append(Session(connection, handshake, self.clock))
+
+    def poll_sessions(self):
+        if self.link:
+            self.link.poll()
+        for session in self.sessions:
+            session.poll()
+        self.sessions = [s for s in self.sessions if not s.closed]
+        self.watch_session_fds()
+
+    def watch_session_fds(self):
+        '''wake the event loop when a session's server connection has data'''
+        if not self.loop:
+            return
+        fds = {s.fileno() for s in self.sessions} - {None}
+        for fd in fds - self.watched_fds:
+            self.loop.add_reader(fd, self.wake)
+        for fd in self.watched_fds - fds:
+            self.loop.remove_reader(fd)
+        self.watched_fds = fds
 
     async def poll(self, timeout=.1):
         event = self.wake_event
@@ -108,6 +156,7 @@ class BLEBridge:
             event.clear()  # anything arriving from here on runs the next poll
         self.client.receive()  # applies sets to the values we own
         self.apply_settings()
+        self.poll_sessions()
         if timeout:
             if event:
                 try:
@@ -124,6 +173,7 @@ class BLEBridge:
     async def run(self):
         await self.setup()
         self.wake_event = asyncio.Event()
+        self.loop = asyncio.get_running_loop()
         fd = self.client.connection.fileno()
         if fd:
             asyncio.get_running_loop().add_reader(fd, self.wake)
