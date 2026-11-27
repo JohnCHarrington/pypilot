@@ -97,7 +97,12 @@ class Session:
         elif self.established:
             raise Alert(PROTOCOL, f'unexpected record type {record_type}')
         else:
+            self._check_deadline()  # a handshake message after the deadline is too late
             self._apply(self.handshake.receive(record_type, body))
+
+    def _check_deadline(self):
+        if self.clock() - self.started > HANDSHAKE_TIMEOUT:
+            raise Alert(TIMEOUT, 'handshake not finished in time')
 
     def _apply(self, events):
         for event in events:
@@ -170,8 +175,7 @@ class Session:
             if self.channel.closing:
                 return
             if not self.established:
-                if self.clock() - self.started > HANDSHAKE_TIMEOUT:
-                    raise Alert(TIMEOUT, 'handshake not finished in time')
+                self._check_deadline()
             else:
                 self._flush_server()
                 self._read_server()
