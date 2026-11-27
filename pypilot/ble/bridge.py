@@ -12,7 +12,10 @@ Trust requests and the ble.trust.* values are the trust manager's
 
 The bridge takes the BLE link (link.py) and a clock as arguments, so tests
 run it on the in-memory link with an injected clock. It opens the link
-while enabled and runs one Session (session.py) per connection.
+while enabled and runs one Session (session.py) per connection, up to
+ble.max_clients: below the cap it advertises, at the cap it stops and a
+further connection gets the busy alert. ble.status says which, with the
+number of connected clients.
 """
 import asyncio
 import importlib
@@ -51,14 +54,18 @@ class BLEBridge:
     SETTINGS_SETTLE_TIME = 1.0
     SETTINGS_MAX_WAIT = 10.0
 
-    def __init__(self, client, trust_store_path=None, clock=time.monotonic, link=None):
+    def __init__(self, client, trust_store_path=None, clock=time.monotonic, link=None,
+                 wall_clock=time.time):
         self.client = client  # a pipe client: the bridge owns the ble.* values
         self.link = link  # the BLE link; None until the BlueZ link exists
         self.sessions = []
+        self.refused = []  # RecordChannels sending the busy alert
         self.loop = None
         self.watched_fds = set()
         self.trust_store_path = trust_store_path
         self.clock = clock
+        self.wall_clock = wall_clock  # when trusted / last connected
+        self.access = None
         self.trust_store = None
         self.trust_store_error = None
         self.applied = None  # the settings the current status reflects
@@ -79,7 +86,10 @@ class BLEBridge:
         except Exception as e:
             self.trust_store_error = f'trust store: {e}'
         from .trust_manager import TrustManager
-        self.trust = TrustManager(self.client, self.trust_store, clock=self.clock)
+        self.trust = TrustManager(self.client, self.trust_store, clock=self.clock, wall_clock=self.wall_clock)
+
+        from .access import Access
+        self.access = Access(register, self.trust_store, self.wall_clock)
 
         self.settings_start_time = self.pending_time = self.clock()
         self.pending_settings = None
@@ -113,13 +123,29 @@ class BLEBridge:
             self.set_status('disabled', 'ble.enabled is off')
         elif self.trust_store_error:
             self.set_status('error: ' + self.trust_store_error)
+        elif self.link:
+            self.link.open(self.connection_opened)
+            self.update_advertising()
         else:
-            if self.link:
-                self.link.open(self.connection_opened)
             self.set_status('enabled')
+
+    def update_advertising(self):
+        '''advertise while below ble.max_clients; status shows it and the client count'''
+        if not (self.link and self.link.is_open):
+            return
+        count, cap = len(self.sessions), self.max_clients.value
+        advertise = count < cap
+        if advertise != self.link.advertising:
+            self.link.set_advertising(advertise)
+        status = ('advertising' if advertise else 'not advertising') + \
+            f', {count} of {cap} clients connected'
+        if status != self.status.value:
+            self.set_status(status)
 
     def close_link(self):
         if self.link and self.link.is_open:
+            if self.link.advertising:
+                self.link.set_advertising(False)
             self.link.close()
         for session in self.sessions:
             session.close()
@@ -132,17 +158,35 @@ class BLEBridge:
 
     def connection_opened(self, connection):
         from .handshake import PilotHandshake
+        from .record import BUSY
         from .session import Session
+        if len(self.sessions) >= self.max_clients.value:
+            self.refuse(connection, BUSY, f'{len(self.sessions)} clients already connected')
+            return
         handshake = PilotHandshake(self.trust_store.identity, self.lookup_client)
         self.trust.attach(handshake, connection)
         self.sessions.append(Session(connection, handshake, self.clock))
+        self.update_advertising()
+
+    def refuse(self, connection, code, detail):
+        '''send a new connection an alert and close it, without a session'''
+        from .record import Alert, RecordChannel
+        channel = RecordChannel(connection, lambda record_type, body: None)
+        channel.abort(Alert(code, detail))
+        self.refused.append(channel)
 
     def poll_sessions(self):
         if self.link:
             self.link.poll()
         for session in self.sessions:
             session.poll()
+        for channel in self.refused:
+            channel.poll()
         self.sessions = [s for s in self.sessions if not s.closed]
+        self.refused = [c for c in self.refused if not c.closed]
+        if self.access:
+            self.access.update(self.sessions)
+        self.update_advertising()
         self.trust.poll()
         self.watch_session_fds()
 
