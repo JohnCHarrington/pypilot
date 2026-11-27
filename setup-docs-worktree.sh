@@ -13,9 +13,12 @@ if [ ! -e docs/.git ]; then
     if git show-ref -q --verify refs/heads/docs; then
         git worktree add -q docs docs
     else
-        git worktree add -q --track -b docs docs origin/docs
+        # --track refuses origin/docs in single-branch clones, so set the upstream by hand
+        git worktree add -q -b docs docs origin/docs
     fi
 fi
+git config branch.docs.remote origin
+git config branch.docs.merge refs/heads/docs
 
 [ -e CLAUDE.md ] || ln -s docs/CLAUDE.md CLAUDE.md
 
