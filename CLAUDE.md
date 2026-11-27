@@ -7,7 +7,7 @@ upstream. Every doc (this file, the glossary, ADRs, design docs, agent config) l
 
 - Write documentation only inside `docs/`, then commit and push it from there
   (`git -C docs commit`, `git -C docs push`).
-- Never commit documentation on a code branch. That includes a `CLAUDE.md`, a `CONTEXT.md` or a
+- Never commit documentation on a code branch. That includes a `CLAUDE.md`, a `GLOSSARY.md` or a
   `docs/` path.
 - If `docs/` is missing, run `sh -c "$(git show origin/docs:setup-docs-worktree.sh)"`.
 
@@ -23,4 +23,6 @@ Default labels: needs-triage, needs-info, ready-for-agent, ready-for-human, wont
 
 ### Domain docs
 
-Single-context: glossary at `docs/CONTEXT.md`, ADRs in `docs/adr/`, both on the `docs` branch. See `docs/agents/domain.md`.
+Single-context: glossary at `docs/GLOSSARY.md`, ADRs in `docs/adr/`, both on the `docs` branch. See `docs/agents/domain.md`.
+
+The glossary is `GLOSSARY.md`, never `CONTEXT.md`. When a skill refers to `CONTEXT.md`, use `docs/GLOSSARY.md`.
