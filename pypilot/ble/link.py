@@ -8,7 +8,10 @@ pilot and client sides:
                            is called for each new one
       close()              stop accepting and close every connection
       is_open
-      advertising          True while the pilot advertises (set_advertising)
+      set_advertising(on)  start or stop advertising; the bridge calls it as the
+                           client count crosses ble.max_clients. Opening does
+                           not advertise, closing stops it
+      advertising          True while the pilot advertises
       poll()               deliver pending events; real links deliver from the
                            event loop and do nothing here
 
@@ -125,6 +128,7 @@ class MemoryLink:
         self.clock = clock
         self.is_open = False
         self.advertising = False
+        self.advertising_calls = []  # every set_advertising(on), for tests
         self.on_connect = None
         self.connections = []  # pilot-side ends
         self.addresses = 0
@@ -132,7 +136,6 @@ class MemoryLink:
     def open(self, on_connect):
         self.on_connect = on_connect
         self.is_open = True
-        self.advertising = True
 
     def close(self):
         self.is_open = False
@@ -142,6 +145,7 @@ class MemoryLink:
         self.connections = []
 
     def set_advertising(self, advertising):
+        self.advertising_calls.append(bool(advertising))
         self.advertising = bool(advertising and self.is_open)
 
     def connect(self, mtu=185, address=None, bytes_per_second=None):
