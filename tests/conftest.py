@@ -15,6 +15,8 @@ import os
 import sys
 import types
 
+import pytest
+
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 _PKG_DIR = os.path.join(_REPO_ROOT, 'pypilot')
 
@@ -31,20 +33,40 @@ if not hasattr(builtins, '_'):
     builtins._ = lambda s: s
 
 # pypilot.linebuffer.linebuffer is a C extension that is only built
-# during `pip install`. For unit tests we don't need the optimized line
-# buffer; if it is not importable, install a minimal shim into
-# sys.modules so that modules which import it (nonblockingpipe,
-# bufferedsocket) succeed.
+# during `pip install`. If it is not importable, install a pure-Python
+# replacement with the same interface (see linebuffer/linebuffer.h) so that
+# modules which import it (nonblockingpipe, bufferedsocket) work, including
+# real socket and os-pipe I/O for tests that run an in-process server.
 try:
     from pypilot.linebuffer import linebuffer as _real_linebuffer  # noqa: F401
 except Exception:
     linebuffer_shim = types.ModuleType('pypilot.linebuffer.linebuffer')
 
     class _LineBuffer:
-        def __init__(self, fd): self.fd = fd
-        def recv(self): return 0
-        def line(self): return ''
-        def readline_nmea(self): return ''
+        def __init__(self, fd):
+            self.fd = fd
+            self.buf = b''
+
+        def recv(self):
+            '''read what is available; True if anything was read'''
+            try:
+                data = os.read(self.fd, 65536)
+            except (BlockingIOError, InterruptedError):
+                return False
+            if not data:
+                return False
+            self.buf += data
+            return True
+
+        def line(self):
+            '''the next complete line including its newline, or None'''
+            i = self.buf.find(b'\n')
+            if i < 0:
+                return None
+            line, self.buf = self.buf[:i + 1], self.buf[i + 1:]
+            return line.decode()
+
+        readline_nmea = line
 
     linebuffer_shim.LineBuffer = _LineBuffer
     # Keep the real pypilot package; only register the submodule shims.
@@ -55,3 +77,12 @@ except Exception:
     pkg_shim.linebuffer = linebuffer_shim
     sys.modules['pypilot.linebuffer'] = pkg_shim
     sys.modules['pypilot.linebuffer.linebuffer'] = linebuffer_shim
+
+
+@pytest.fixture
+def real_server(tmp_path, monkeypatch):
+    '''a real pypilot server running in-process; see tests/realserver.py'''
+    from realserver import RealServer
+    server = RealServer(tmp_path, monkeypatch)
+    yield server
+    server.close()
