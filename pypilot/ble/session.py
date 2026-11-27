@@ -17,13 +17,16 @@ the user to type the trust code).
 
 The outgoing queue is replaceable (Session(queue=...)): any object with
 push(line), pop() -> line or None and len(). push may raise record.Alert
-(say, overload) to end the session. FifoQueue is the simple one.
+(say, overload) to end the session. The default is the scheduler's
+LatestValueQueue (latest value wins, see scheduler.py); FifoQueue is the
+simple one.
 """
 import collections
 import socket
 
 from . import handshake as hs
 from .record import DATA, INTERNAL, PROTOCOL, TIMEOUT, Alert, RecordChannel
+from .scheduler import LatestValueQueue
 
 HANDSHAKE_TIMEOUT = 10.0
 DROPPED_PREFIXES = (b'udp_port=',)
@@ -56,7 +59,7 @@ class Session:
         self.handshake = handshake
         self.clock = clock
         self.connect_server = connect_server
-        self.queue = queue if queue is not None else FifoQueue()
+        self.queue = queue if queue is not None else LatestValueQueue()
         self.started = clock()
         self.established = False
         self.client_id = None
