@@ -878,3 +878,58 @@ class connecting(controlbase):
             return control(self.lcd)
         if self.testkeydown(MENU):
             return self.lcd.getmenu()
+
+TRUST_NAME_LENGTH = 16
+
+def trust_display_name(name, length=TRUST_NAME_LENGTH):
+    # the requester name of a trust request comes from an untrusted BLE
+    # client: keep printable ascii only (the lcd fonts have no other glyphs)
+    if not isinstance(name, str):
+        return ''
+    shown = ''
+    for c in name:
+        o = ord(c)
+        if o < 32 or o == 127:
+            continue
+        shown += c if o < 127 else '?'
+        if len(shown) >= length:
+            break
+    return shown
+
+def valid_trust_code(code):
+    return isinstance(code, str) and len(code) == 6 and code.isdigit()
+
+class trustcode(page):
+    # overlay shown while a BLE trust request is pending (ble.trust.code set)
+    # the skipper compares the code with the one on the requesting device
+    def __init__(self, lcd, prev, code):
+        super().__init__(_('trust request'))
+        self.lcd = lcd
+        self.prev = prev
+        self.code = code
+
+    def display(self, refresh):
+        if not refresh:
+            return
+        request = self.lcd.last_msg.get('ble.trust.request')
+        name = trust_display_name(request.get('name')) if isinstance(request, dict) else ''
+        self.fill(black)
+        self.fittext(rectangle(0, 0, 1, .2), _('trust request'), True)
+        if name:
+            self.fittext(rectangle(0, .2, 1, .12), name)
+        self.fittext(rectangle(0, .35, 1, .3), self.code)
+        self.fittext(rectangle(0, .7, 1, .3), _('check code on device'), True)
+
+    def process(self):
+        if not self.lcd.client.connection or \
+           self.lcd.last_msg.get('ble.trust.code') != self.code:
+            return self.prev
+        # hide locally without denying, the request continues
+        for key in (AUTO, MENU, MODE):
+            if self.testkeydown(key):
+                self.lcd.trust_dismissed = self.code
+                if key == AUTO:
+                    return control(self.lcd)
+                if key == MENU:
+                    return self.lcd.getmenu()
+                return self.prev
