@@ -2,6 +2,7 @@
 
 Modules:
   bridge            the BLE bridge process and the ble.* values it owns
+  access            ble.trust.clients, ble.sessions and ble.trust.revoke
   trust_store       the pilot identity and trusted clients, on disk
   link              the BLE link interface (the test seam) and its in-memory pair
   record            records over the byte stream, AES-GCM, alerts (RecordChannel)
