@@ -33,6 +33,10 @@ except ImportError:
     micropython = False
 
 
+# watched whatever page is shown so a pending trust request can overlay it;
+# harmless when BLE is off or missing (the server never sends them)
+TRUST_WATCHES = {'ble.trust.code': True, 'ble.trust.request': True}
+
 driver = 'default'
 for pdriver in ['nokia5110', 'jlx12864', 'ssd1309', 'dg240160', 'glut', 'framebuffer', 'tft', 'none']:
     if pdriver in sys.argv:
@@ -191,6 +195,7 @@ class LCD:
 
         self.menu = False
         self.page = connecting(self)
+        self.trust_dismissed = None
         self.need_refresh = True
         self.need_buzz = False
 
@@ -337,11 +342,25 @@ class LCD:
         #print('display times', t1-t0, t2-t1, t3-t2)
 
     def update_watches(self):
+        watches = dict(self.page.watches)
+        watches.update(TRUST_WATCHES)
         for name in list(self.client.watches):
-            if name != 'values' and name not in list(self.page.watches):
+            if name != 'values' and name not in watches:
                 self.client.watch(name, False)
-        for name, period in self.page.watches.items():
+        for name, period in watches.items():
             self.client.watch(name, period)
+
+    def trust_overlay(self):
+        # returns a trust code overlay page if one should cover the current page
+        code = self.last_msg.get('ble.trust.code')
+        if not valid_trust_code(code):
+            self.trust_dismissed = None
+            return None
+        if isinstance(self.page, trustcode) or code == self.trust_dismissed:
+            return None
+        if not self.client or not self.client.connection:
+            return None
+        return trustcode(self, self.page, code)
 
     def receive(self):
         msgs = self.client.receive()
@@ -380,28 +399,23 @@ class LCD:
             return '5v Voltage Bad' + (': %.2f' % vcc)
         return False
 
+    def step(self):
+        self.receive()
+        next_page = self.trust_overlay() or self.page.process()
+        if next_page and next_page != self.page:
+            self.page = next_page
+            self.update_watches()
+            self.reset_keys()
+            self.need_refresh = True
+
     def poll(self):
         if self.screen == None:
             time.sleep(1000)
             return
 
         t0 = gettime()
-        self.receive()
-        t1 = gettime()
-
-        if not self.page:
-            frameperiod = 1
-
-        else:
-            frameperiod = self.page.frameperiod
-
-        t = gettime()
-        next_page = self.page.process()
-        if next_page and next_page != self.page:
-            self.page = next_page
-            self.update_watches()
-            self.reset_keys()
-            self.need_refresh = True
+        frameperiod = self.page.frameperiod
+        self.step()
         t2 = gettime()
 
         #        if dt >= frameperiod or dt < 0:
