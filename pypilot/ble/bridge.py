@@ -48,7 +48,8 @@ class BLEBridge:
     SETTINGS_SETTLE_TIME = 1.0
     SETTINGS_MAX_WAIT = 10.0
 
-    def __init__(self, client, trust_store_path=None, clock=time.monotonic, link=None):
+    def __init__(self, client, trust_store_path=None, clock=time.monotonic, link=None,
+                 wall_clock=time.time):
         self.client = client  # a pipe client: the bridge owns the ble.* values
         self.link = link  # the BLE link; None until the BlueZ link exists
         self.sessions = []
@@ -56,6 +57,8 @@ class BLEBridge:
         self.watched_fds = set()
         self.trust_store_path = trust_store_path
         self.clock = clock
+        self.wall_clock = wall_clock  # when trusted / last connected
+        self.access = None
         self.trust_store = None
         self.trust_store_error = None
         self.applied = None  # the settings the current status reflects
@@ -75,6 +78,9 @@ class BLEBridge:
             self.identity.set(self.trust_store.fingerprint())
         except Exception as e:
             self.trust_store_error = f'trust store: {e}'
+
+        from .access import Access
+        self.access = Access(register, self.trust_store, self.wall_clock)
 
         self.settings_start_time = self.pending_time = self.clock()
         self.pending_settings = None
@@ -137,6 +143,8 @@ class BLEBridge:
         for session in self.sessions:
             session.poll()
         self.sessions = [s for s in self.sessions if not s.closed]
+        if self.access:
+            self.access.update(self.sessions)
         self.watch_session_fds()
 
     def watch_session_fds(self):
