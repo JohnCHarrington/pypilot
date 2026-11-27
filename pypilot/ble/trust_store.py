@@ -53,19 +53,19 @@ class TrustStore:
             store.save()
             return store
         except OSError as e:
-            raise TrustStoreError('cannot read %s: %s' % (path, e)) from e
+            raise TrustStoreError(f'cannot read {path}: {e}') from e
 
         try:
             doc = json.loads(data)
             if doc.get('version') != VERSION:
-                raise ValueError('unsupported version %r' % doc.get('version'))
+                raise ValueError('unsupported version {!r}'.format(doc.get('version')))
             identity = serialization.load_pem_private_key(doc['identity'].encode(), password=None)
             if not isinstance(identity, ec.EllipticCurvePrivateKey) or \
                not isinstance(identity.curve, ec.SECP256R1):
                 raise ValueError('identity is not a P-256 key')
             clients = doc.get('clients', {})
         except Exception as e:
-            raise TrustStoreError('invalid %s: %s' % (path, e)) from e
+            raise TrustStoreError(f'invalid {path}: {e}') from e
         return cls(path, identity, clients)
 
     def fingerprint(self):

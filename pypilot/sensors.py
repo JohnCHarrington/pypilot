@@ -382,12 +382,14 @@ class Sensors:
         from rudder import Rudder
         from signalk import signalk
         from n2k import N2K
+        from ble.bridge import BLE
 
         self.client = client
 
         # services that can receive sensor data
         self.nmea = Nmea(self)
         self.n2k = N2K(self)
+        self.ble = BLE(self)
         self.signalk = signalk(self)
         self.gpsd = gpsd(self)
 

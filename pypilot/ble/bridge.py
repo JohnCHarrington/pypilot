@@ -1,0 +1,164 @@
+"""The BLE bridge: a child process that owns the ble.* values.
+
+Started from the sensors setup like the N2K bridge. BLE() decides at startup
+whether the bridge can run at all (dependencies, server multiprocessing);
+BLEBridge is the bridge itself, which runs in its own process so a BlueZ or
+D-Bus failure can never take down the autopilot. ble.enabled is a runtime
+switch: with it off the bridge keeps running (so clients can switch it on)
+but does not start the BLE link.
+"""
+import asyncio
+import importlib
+import multiprocessing
+import socket
+import time
+
+from client import pypilotClient
+from values import BooleanProperty, JSONValue, RangeProperty
+
+DEPENDENCIES = ('cryptography', 'dbus_next')
+
+
+def missing_dependency():
+    '''why the BLE transport cannot run here, or None'''
+    for name in DEPENDENCIES:
+        try:
+            importlib.import_module(name)
+        except Exception as e:
+            return f'{name} failed to import: {e}'
+    return None
+
+
+class JSONProperty(JSONValue):
+    '''a writable value sent as JSON, so any string (quotes, newlines) is safe'''
+
+    def __init__(self, name, initial, **kwargs):
+        super().__init__(name, initial, **kwargs)
+        self.info['writable'] = True
+
+
+class BLEBridge:
+    # The persistent ble.* settings arrive from the server some time after
+    # they are registered.  Wait until data is arriving and they have stopped
+    # changing, so a pilot with BLE enabled doesn't first report disabled.
+    SETTINGS_SETTLE_TIME = 1.0
+    SETTINGS_MAX_WAIT = 10.0
+
+    def __init__(self, client, trust_store_path=None, clock=time.monotonic):
+        self.client = client  # a pipe client: the bridge owns the ble.* values
+        self.trust_store_path = trust_store_path
+        self.clock = clock
+        self.trust_store = None
+        self.trust_store_error = None
+        self.applied = None  # the settings the current status reflects
+        self.wake_event = None
+
+    async def setup(self):
+        register = self.client.register
+        self.enabled = register(BooleanProperty('ble.enabled', False, persistent=True))
+        self.name = register(JSONProperty('ble.name', socket.gethostname(), persistent=True))
+        self.max_clients = register(RangeProperty('ble.max_clients', 3, 1, 5, step=1, persistent=True))
+        self.status = register(JSONValue('ble.status', 'starting'))
+        self.identity = register(JSONValue('ble.identity', ''))
+
+        from .trust_store import TrustStore
+        try:
+            self.trust_store = TrustStore.load_or_create(self.trust_store_path)
+            self.identity.set(self.trust_store.fingerprint())
+        except Exception as e:
+            self.trust_store_error = f'trust store: {e}'
+
+        self.settings_start_time = self.pending_time = self.clock()
+        self.pending_settings = None
+
+    def settings(self):
+        return (self.enabled.value, self.name.value, self.max_clients.value)
+
+    def settings_settled(self):
+        t = self.clock()
+        current = self.settings()
+        if current != self.pending_settings or not self.client.received_data:
+            self.pending_settings = current
+            self.pending_time = t
+        if t - self.settings_start_time >= self.SETTINGS_MAX_WAIT:
+            return True
+        return t - self.pending_time >= self.SETTINGS_SETTLE_TIME
+
+    def set_status(self, status, reason=''):
+        print('BLE: ' + status + (', ' + reason if reason else ''))
+        self.status.set(status)
+
+    def apply_settings(self):
+        if self.applied is None and not self.settings_settled():
+            return
+        enabled = self.enabled.value
+        if enabled == self.applied:
+            return
+        self.applied = enabled
+        if not enabled:
+            self.set_status('disabled', 'ble.enabled is off')
+        elif self.trust_store_error:
+            self.set_status('error: ' + self.trust_store_error)
+        else:
+            self.set_status('enabled')  # the BLE link is not wired up yet
+
+    async def poll(self, timeout=.1):
+        event = self.wake_event
+        if event:
+            event.clear()  # anything arriving from here on runs the next poll
+        self.client.receive()  # applies sets to the values we own
+        self.apply_settings()
+        if timeout:
+            if event:
+                try:
+                    await asyncio.wait_for(event.wait(), timeout)
+                except asyncio.TimeoutError:
+                    pass
+            else:
+                await asyncio.sleep(timeout)
+
+    def wake(self):
+        if self.wake_event:
+            self.wake_event.set()
+
+    async def run(self):
+        await self.setup()
+        self.wake_event = asyncio.Event()
+        fd = self.client.connection.fileno()
+        if fd:
+            asyncio.get_running_loop().add_reader(fd, self.wake)
+        while True:
+            await self.poll()
+
+    def process_main(self):
+        asyncio.run(self.run())
+
+
+def start_bridge_process(server):
+    '''the bridge's pipe client must exist before the server runs, so build it here, then fork'''
+    client = pypilotClient(server)
+    client.connection.name += 'blebridge'
+    bridge = BLEBridge(client)
+    process = multiprocessing.get_context('fork').Process(target=bridge.process_main,
+                                                          name='ble', daemon=True)
+    process.start()
+    return process
+
+
+class BLE:
+    '''in the autopilot process: start the bridge if BLE can run here'''
+
+    def __init__(self, sensors):
+        self.process = None
+        reason = missing_dependency()
+        if reason:
+            print(f'BLE: disabled, {reason}')
+            return
+        server = sensors.client.server
+        if not server.multiprocessing:
+            print('BLE: disabled, server multiprocessing is off')
+            return
+        self.process = start_bridge_process(server)
+
+    def poll(self):
+        pass  # the bridge sends nothing back to the autopilot

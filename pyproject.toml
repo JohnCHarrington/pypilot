@@ -38,6 +38,7 @@ dependencies = [
 optimize = ["ujson", "pyudev", "inotify"]
 signalk = ["zeroconf", "requests", "websocket-client"]
 hat = ["pillow", "gpiod"]
+ble = ["cryptography", "dbus-next"]
 web = [
     "flask",
     "gevent-websocket",
@@ -78,6 +79,7 @@ packages = [
     "pypilot.arduino_servo",
     "pypilot.pilots",
     "pypilot.linebuffer",
+    "pypilot.ble",
     "pypilot.hat",
     "pypilot.hat.ugfx",
     "pypilot.hat.spireader",

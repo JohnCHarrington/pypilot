@@ -19,8 +19,8 @@ process. The config directory (PYPILOT_CONFIG_DIR), HOME and the port are
 all per test; zeroconf is disabled because it starts a non-daemon thread
 that would keep pytest from exiting.
 
-Send structured or untrusted data as JSON (`name=json.dumps(v)` via
-`client.send` or a raw socket): `pypilotClient.set` does not escape strings.
+Send structured or untrusted data as JSON (`RawClient.set`, or
+`name=json.dumps(v)` via `client.send`): `pypilotClient.set` does not escape strings.
 """
 import json
 import socket
@@ -84,12 +84,12 @@ class RealServer:
         c.config['port'] = self.port
         return c
 
-    def raw_socket(self):
-        '''a plain TCP socket to the server, for exact protocol lines'''
+    def raw_client(self):
+        '''a RawClient: a plain TCP connection, for exact protocol lines'''
         s = socket.create_connection(('127.0.0.1', self.port))
         s.settimeout(0)
         self.sockets.append(s)
-        return s
+        return RawClient(s)
 
     def pump(self, until, *pollers, timeout=5):
         '''call each poller repeatedly until until() is true; fail after timeout seconds'''
@@ -120,12 +120,41 @@ class RealServer:
             c.connection.close()
 
 
-def read_lines(sock, buf):
-    '''non-blocking: append complete lines from a raw socket to buf['lines']'''
-    try:
-        data = sock.recv(65536)
-    except BlockingIOError:
-        data = b''
-    buf['data'] = buf.get('data', b'') + data
-    *lines, buf['data'] = buf['data'].split(b'\n')
-    buf.setdefault('lines', []).extend(line.decode() for line in lines)
+
+class RawClient:
+    '''a plain TCP connection to the server that records every line it gets
+
+    values: the latest value of each name (JSON decoded); errors: error= texts;
+    lines: every line in order. Call receive() (non-blocking) to read more.
+    '''
+
+    def __init__(self, sock):
+        self.sock = sock
+        self.buf = b''
+        self.lines = []
+        self.values = {}
+        self.errors = []
+
+    def send(self, *lines):
+        self.sock.sendall(''.join(line + '\n' for line in lines).encode())
+
+    def set(self, name, value):
+        self.send(name + '=' + json.dumps(value))
+
+    def watch(self, *names):
+        self.send('watch=' + json.dumps({name: True for name in names}))
+
+    def receive(self):
+        try:
+            data = self.sock.recv(65536)
+        except BlockingIOError:
+            return
+        *lines, self.buf = (self.buf + data).split(b'\n')
+        for line in lines:
+            line = line.decode()
+            self.lines.append(line)
+            name, data = line.split('=', 1)
+            if name == 'error':
+                self.errors.append(data)
+            else:
+                self.values[name] = json.loads(data)
