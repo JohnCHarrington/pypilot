@@ -1,6 +1,12 @@
 """BLE transport: the pypilot protocol over Bluetooth LE for trusted clients.
 
 Modules:
-  bridge       the BLE bridge process and the ble.* values it owns
-  trust_store  the pilot identity and trusted clients, on disk
+  bridge            the BLE bridge process and the ble.* values it owns
+  trust_store       the pilot identity and trusted clients, on disk
+  link              the BLE link interface (the test seam) and its in-memory pair
+  record            records over the byte stream, AES-GCM, alerts (RecordChannel)
+  crypto            the P-256 / SHA-256 / HKDF primitives
+  handshake         the handshakes as pure state machines, pilot and client
+  session           one per BLE connection on the pilot, with its own server connection
+  reference_client  the Python reference client library
 """

@@ -153,7 +153,7 @@ class MemoryLink:
             raise LinkClosed('the pilot is not accepting BLE connections')
         if address is None:
             self.addresses += 1
-            address = '02:00:00:00:00:{:02X}'.format(self.addresses & 0xff)
+            address = f'02:00:00:00:00:{self.addresses & 0xff:02X}'
         client = MemoryConnection(mtu, 'pilot', self.clock, bytes_per_second)
         pilot = MemoryConnection(mtu, address, self.clock, bytes_per_second)
         client.peer, pilot.peer = pilot, client
