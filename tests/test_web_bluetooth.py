@@ -138,8 +138,8 @@ def render_page(scenario, tmp_path):
     html = html.replace('</body>', '''<pre id="test_report"></pre><script>
 function report(result) { document.getElementById('test_report').textContent = JSON.stringify(result); }
 $(function() { setTimeout(function() {
-    try { %s } catch (e) { report({error: String(e) + ' ' + e.stack}); } }, 0); });
-</script></body>''' % scenario)
+    try { SCENARIO } catch (e) { report({error: String(e) + ' ' + e.stack}); } }, 0); });
+</script></body>'''.replace('SCENARIO', scenario))
     page = tmp_path / 'bluetooth.html'
     page.write_text(html)
     dom = subprocess.run([CHROME, '--headless', '--no-sandbox', '--disable-gpu', '--allow-file-access-from-files',

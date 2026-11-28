@@ -44,8 +44,6 @@ class FakeClient:
 
 @pytest.fixture
 def hat(monkeypatch):
-    surfaces = []
-
     def draw(surface, pos, text, size, bw, crop=False):
         if pos is not False:
             surface.texts.append(text)
@@ -64,8 +62,8 @@ def hat(monkeypatch):
     for name in ('page', 'lcd', 'menu'):
         monkeypatch.delitem(sys.modules, name, raising=False)
     monkeypatch.syspath_prepend(HAT_DIR)
-    import page
     import lcd
+    import page
     yield types.SimpleNamespace(page=page, lcd=lcd)
     for name in ('page', 'lcd', 'menu'):
         sys.modules.pop(name, None)

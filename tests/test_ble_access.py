@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip('cryptography')
 
-from test_ble_connect import Lines, Pilot, new_key
+from ble_helpers import Lines, Pilot, new_key
 
 
 class WallClock:

@@ -14,21 +14,12 @@ import pytest
 
 pytest.importorskip('cryptography')
 
+from ble_helpers import Clock
+
 from ble import bridge as ble_bridge
 from ble.trust_store import TrustStore
 
 SETTINGS = ('ble.enabled', 'ble.name', 'ble.max_clients')
-
-
-class Clock:
-    '''advances a little every time it is read, like a real clock but fast'''
-
-    def __init__(self):
-        self.t = 1000.0
-
-    def __call__(self):
-        self.t += .05
-        return self.t
 
 
 def start_bridge(real_server):

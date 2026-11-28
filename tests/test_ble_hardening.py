@@ -8,13 +8,9 @@ import pytest
 
 pytest.importorskip('cryptography')
 
+from ble_helpers import KEY, RawConnection, connected, refused
+
 from ble import handshake, record
-from test_ble_connect import KEY, Pilot, RawConnection, connected, refused
-
-
-@pytest.fixture
-def pilot(real_server):
-    return Pilot(real_server, trusted=[KEY])
 
 
 def alert_from_pilot(pilot, raw):

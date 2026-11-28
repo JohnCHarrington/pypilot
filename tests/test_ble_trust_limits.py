@@ -6,13 +6,7 @@ import pytest
 
 pytest.importorskip('cryptography')
 
-from test_ble_connect import KEY, Pilot, new_key  # noqa: E402
-from test_ble_trust import published_code, request_trust  # noqa: E402
-
-
-@pytest.fixture
-def pilot(real_server):
-    return Pilot(real_server, trusted=[KEY])
+from ble_helpers import new_key, published_code, request_trust, wrong  # noqa: E402
 
 
 @pytest.fixture
@@ -68,7 +62,7 @@ def refused(pilot, address=ADDRESS):
 def fail(pilot, address=ADDRESS):
     client = request_trust(pilot, new_key(), address=address)
     assert not client.closed, client.alert
-    client.enter_code(f'{(int(published_code(pilot)) + 1) % 10 ** 6:06d}')
+    client.enter_code(wrong(published_code(pilot)))
     pilot.pump(lambda: client.closed, client.poll)
     assert client.alert.name == 'trust-failed'
 

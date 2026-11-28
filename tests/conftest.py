@@ -86,3 +86,10 @@ def real_server(tmp_path, monkeypatch):
     server = RealServer(tmp_path, monkeypatch)
     yield server
     server.close()
+
+
+@pytest.fixture
+def pilot(real_server):
+    '''the BLE bridge on the in-memory link to a real server, trusting ble_helpers.KEY'''
+    from ble_helpers import KEY, Pilot
+    return Pilot(real_server, trusted=[KEY])

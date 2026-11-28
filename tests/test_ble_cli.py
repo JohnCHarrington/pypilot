@@ -49,7 +49,7 @@ def test_corrupt_client_file_is_refused_with_a_clear_message(tmp_path):
 
 import io  # noqa: E402
 
-from test_ble_connect import Pilot, new_key  # noqa: E402
+from ble_helpers import Pilot, new_key  # noqa: E402
 
 from ble import cli  # noqa: E402
 from ble.client_link import MemoryClientLink  # noqa: E402
@@ -84,11 +84,6 @@ class Tool:
         self.status = cli.main(['--file', self.path, *args], link=self.link,
                                out=self.out, err=self.err, prompt=self.prompt)
         return self.out.getvalue()
-
-
-@pytest.fixture
-def pilot(real_server):
-    return Pilot(real_server)
 
 
 @pytest.fixture

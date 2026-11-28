@@ -35,27 +35,10 @@ def test_code_bits_are_the_20_bits_of_the_code_lowest_first():
 
 # -- over the in-memory link, through the bridge, to a real server ------------
 
-from test_ble_connect import KEY, Lines, Pilot, new_key  # noqa: E402
+from ble_helpers import KEY, Lines, new_key, published_code, request_trust, wrong  # noqa: E402
 
 from ble.reference_client import BLEClient  # noqa: E402
 from ble.trust_store import TrustStore  # noqa: E402
-
-
-@pytest.fixture
-def pilot(real_server):
-    return Pilot(real_server, trusted=[KEY])
-
-
-def request_trust(pilot, key, name='new phone', **kwargs):
-    '''a reference client making a trust request; returns once the pilot replied'''
-    connection = pilot.link.connect(mtu=kwargs.pop('mtu', 185), **kwargs)
-    client = BLEClient.request_trust(connection, key, name)
-    pilot.pump(lambda: client.trust_pending or client.closed, client.poll)
-    return client
-
-
-def published_code(pilot):
-    return pilot.bridge.trust.code.value
 
 
 def test_correct_code_makes_the_client_trusted_and_the_session_carries_on(pilot, real_server):
@@ -112,10 +95,6 @@ def test_request_and_code_are_shown_to_tcp_and_trusted_ble_watchers_until_it_end
                and tcp.values['ble.trust.request'] == ''
                and {'ble.trust.code=""\n', 'ble.trust.request=""\n'} <= set(lines.lines[seen:]),
                client.poll, tcp.receive, lines)
-
-
-def wrong(code):
-    return f'{(int(code) + 1) % 10 ** 6:06d}'
 
 
 def test_wrong_code_fails_ends_the_request_and_uses_up_the_code(pilot, real_server):

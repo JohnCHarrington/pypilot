@@ -8,12 +8,12 @@ import pytest
 
 pytest.importorskip('cryptography')
 
-from test_ble_connect import KEY, Lines, connected, new_key, pilot  # noqa: F401 (fixture)
+from ble_helpers import KEY, Lines, connected
 
 
 def watching(pilot, client, name):
     lines = Lines(client)
-    client.write('watch={"%s": true}\n' % name)
+    client.write('watch={"' + name + '": true}\n')
     client.flush()
     pilot.pump(lambda: any(line.startswith(name + '=') for line in lines.lines), lines)
     return lines

@@ -6,19 +6,16 @@ code, to a real in-process pypilot server. Time is simulated: every pump
 round advances the injected clock (which drives the link's throughput limit
 and the scheduler) by TICK, and a stand-in IMU sets its values on that clock.
 """
-import asyncio
 import json
 
 import pytest
 
 pytest.importorskip('cryptography')
 
-from cryptography.hazmat.primitives.asymmetric import ec
+from ble_helpers import Pilot, new_key
 
-from ble.bridge import BLEBridge, JSONProperty
-from ble.link import MemoryLink
+from ble.bridge import JSONProperty
 from ble.reference_client import BLEClient
-from ble.trust_store import TrustStore
 
 TICK = .02
 LINK_RATE = 5000  # bytes per second: the spec's design target
@@ -29,18 +26,6 @@ HEAVY = {'imu.compass': 600, 'imu.compass.calibration.points': 700,
          'imu.compass.calibration.sigmapoints': 500}
 HEAVY_PERIOD = .25
 SMALL = {'imu.heading': .1, 'imu.error': 1, 'imu.warning': 1, 'imu.compass.calibration.age': 1}
-
-
-class Clock:
-    '''the injected clock: advances by step every time it is read, or only when told (step 0)'''
-
-    def __init__(self):
-        self.t = 1000.0
-        self.step = .05
-
-    def __call__(self):
-        self.t += self.step
-        return self.t
 
 
 class Recording(JSONProperty):
@@ -56,35 +41,18 @@ class Recording(JSONProperty):
         super().set(value)
 
 
-class Pilot:
-    '''a real server with a stand-in IMU producing calibration values, and the bridge on a memory link'''
+class CalibrationPilot(Pilot):
+    '''a pilot whose stand-in IMU produces calibration values, trusting one client (key)'''
 
     def __init__(self, real_server):
-        self.real_server = real_server
-        self.clock = Clock()
-        self.link = MemoryLink(clock=self.clock)
-        store = TrustStore.load_or_create(real_server.config_dir + 'ble_trust.json')
-        self.identity = store.identity.public_key()
-        self.key = ec.generate_private_key(ec.SECP256R1())
-        store.add_client(self.key.public_key(), name='phone', address='AA:BB:CC:DD:EE:FF', now=1.0)
-        real_server.write_config({'ble.enabled': True})
-        self.imu = real_server.pipe_client()
-        self.values = {name: self.imu.register(JSONProperty(name, ''))
-                       for name in list(HEAVY) + list(SMALL)}
-        self.command = self.imu.register(Recording('test.command'))
-        self.bridge = BLEBridge(real_server.pipe_client(), clock=self.clock, link=self.link)
-        asyncio.run(self.bridge.setup())
-        real_server.start()
-        self.pump(lambda: self.link.is_open)  # the stored ble.enabled has settled
-        self.clock.step = 0
+        self.key = new_key()
         self.next_set = {}
+        super().__init__(real_server, trusted=[self.key])
 
-    def poll(self):
-        self.imu.poll()
-        asyncio.run(self.bridge.poll(0))
-
-    def pump(self, until, *pollers, timeout=5):
-        self.real_server.pump(until, self.poll, *pollers, timeout=timeout)
+    def register_values(self, owner):
+        self.values = {name: owner.register(JSONProperty(name, ''))
+                       for name in list(HEAVY) + list(SMALL)}
+        self.command = owner.register(Recording('test.command'))
 
     def connect(self):
         connection = self.link.connect(mtu=185, bytes_per_second=LINK_RATE)
@@ -141,7 +109,7 @@ def run_for(pilot, seconds, *pollers, until=lambda: False):
 
 @pytest.fixture
 def pilot(real_server):
-    return Pilot(real_server)
+    return CalibrationPilot(real_server)
 
 
 def watch_calibration(pilot, client):
