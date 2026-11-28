@@ -166,14 +166,21 @@ def test_deny_may_name_the_pending_request_by_address(pilot, tcp):
     deny_and_check_ignored(pilot, tcp, ADDRESS)
 
 
-def test_deny_naming_another_address_leaves_the_pending_request_alone(pilot, tcp):
+def test_deny_naming_another_address_does_nothing(pilot, tcp):
     client = request_trust(pilot, new_key(), address=ADDRESS)
     tcp.set('ble.trust.deny', '02:00:00:00:00:BB')  # an older request, already gone
     pilot.pump(lambda: True, client.poll, tcp.receive)
     client.enter_code(published_code(pilot))
     pilot.pump(lambda: client.established or client.closed, client.poll)
     assert client.established, client.alert
-    assert refused(pilot, address='02:00:00:00:00:BB') == 'ignored'
+    assert refused(pilot, address='02:00:00:00:00:BB') is None  # not ignored
+
+
+def test_deny_with_nothing_pending_ignores_no_one(pilot, tcp):
+    tcp.set('ble.trust.deny', ADDRESS)
+    tcp.set('ble.trust.deny', True)
+    pilot.pump(lambda: True, tcp.receive)
+    assert refused(pilot) is None
 
 
 def test_the_ignore_list_is_checked_before_the_rate_limit_and_busy(pilot, tcp):

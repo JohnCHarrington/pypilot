@@ -8,11 +8,10 @@ watch (web UI, LCD, LAN TCP clients, trusted BLE clients):
 
   ble.trust.request  {"name", "address", "expires" (unix time)} or ""
   ble.trust.code     "123456" or ""
-  ble.trust.deny     (writable) deny & ignore: true denies the pending
-                     request; an address string ignores that address and
-                     denies the pending request only if it is from there.
-                     The address is ignored for 1 hour, the denied
-                     connection gets the ignored alert.
+  ble.trust.deny     (writable) deny & ignore: true, or the pending
+                     request's address, denies the pending request. Its
+                     address is ignored for 1 hour and the denied connection
+                     gets the ignored alert. Any other value does nothing.
 
 Both clear when the request ends: the client became trusted, the code check
 failed (the code is used up; a new attempt needs a new request), it was not
@@ -29,6 +28,7 @@ clock; the wall clock is only for the published expiry and "trusted" time.
 Both values are JSON values: the requester's name is untrusted text, and a
 plain Value would send it unescaped into every watcher's protocol stream.
 """
+import logging
 import secrets
 import time
 
@@ -42,6 +42,8 @@ EXPIRY = 120  # seconds a trust code is valid for
 RETRY_WAIT = 10  # seconds an address waits after a failed or expired request
 RATE_WINDOW, RATE_LIMIT = 60, 6  # at most 6 requests a minute overall
 IGNORE_TIME = 3600  # seconds "deny & ignore" ignores an address for
+
+log = logging.getLogger('ble')
 
 
 def random_code():
@@ -153,20 +155,18 @@ class TrustManager:
         return bytes.fromhex(client_id)
 
     def deny(self, value):
-        '''deny & ignore: value is the address to ignore, or true for the pending request's'''
+        '''deny & ignore the pending request: value is true, or the pending request's address
+
+        Anything else (another address, nothing pending) does nothing.
+        '''
         request = self.pending
-        if isinstance(value, str):
-            address = value
-        elif request:
-            address = request.address
-        else:
+        if not request or (isinstance(value, str) and value != request.address):
             return
-        self.ignored[address] = self.clock() + IGNORE_TIME
-        print('BLE: ignoring trust requests from ' + address + ' for 1 hour')
-        if request and request.address == address:
-            self.end(request)
-            if self.abort:
-                self.abort(request.connection, IGNORED, 'trust request denied')
+        self.ignored[request.address] = self.clock() + IGNORE_TIME
+        log.info('BLE: ignoring trust requests from %s for 1 hour', request.address)
+        self.end(request)
+        if self.abort:
+            self.abort(request.connection, IGNORED, 'trust request denied')
 
     def poll(self):
         '''end a request whose connection has gone without it becoming trusted
