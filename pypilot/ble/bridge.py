@@ -63,7 +63,7 @@ class BLEBridge:
         self.client = client  # a pipe client: the bridge owns the ble.* values
         self.link = link  # the BLE link; None until the BlueZ link exists
         self.sessions = []
-        self.refused = []  # RecordChannels sending the busy alert
+        self.closing = []  # RecordChannels of refused connections, closing once their alert is sent
         self.loop = None
         self.watched_fds = set()
         self.trust_store_path = trust_store_path
@@ -171,9 +171,6 @@ class BLEBridge:
 
     # -- sessions ---------------------------------------------------------
 
-    def lookup_client(self, client_id):
-        return self.trust_store.client_public_key(client_id)
-
     def connection_opened(self, connection):
         from .handshake import PilotHandshake
         from .record import BUSY
@@ -181,7 +178,7 @@ class BLEBridge:
         if len(self.sessions) >= self.max_clients.value:
             self.refuse(connection, BUSY, f'{len(self.sessions)} clients already connected')
             return
-        handshake = PilotHandshake(self.trust_store.identity, self.lookup_client)
+        handshake = PilotHandshake(self.trust_store.identity, self.trust_store.client_public_key)
         self.trust.attach(handshake, connection)
         self.sessions.append(Session(connection, handshake, self.clock))
         self.update_advertising()
@@ -189,7 +186,7 @@ class BLEBridge:
     def abort_connection(self, connection, code, detail):
         '''send the alert on this connection's session and close it'''
         for session in self.sessions:
-            if session.channel.connection is connection:
+            if session.owns(connection):
                 session.abort(code, detail)
 
     def refuse(self, connection, code, detail):
@@ -197,17 +194,17 @@ class BLEBridge:
         from .record import Alert, RecordChannel
         channel = RecordChannel(connection, lambda record_type, body: None)
         channel.abort(Alert(code, detail))
-        self.refused.append(channel)
+        self.closing.append(channel)
 
     def poll_sessions(self):
         if self.link:
             self.link.poll()
         for session in self.sessions:
             session.poll()
-        for channel in self.refused:
+        for channel in self.closing:
             channel.poll()
         self.sessions = [s for s in self.sessions if not s.closed]
-        self.refused = [c for c in self.refused if not c.closed]
+        self.closing = [c for c in self.closing if not c.closed]
         if self.access:
             self.access.update(self.sessions)
         self.update_advertising()

@@ -82,6 +82,10 @@ class Session:
     def alert(self):
         return self.channel.alert
 
+    def owns(self, connection):
+        '''whether this session runs over that BLE connection'''
+        return self.channel.connection is connection
+
     def abort(self, code, detail=''):
         '''send an alert and close, e.g. revoked'''
         self.channel.abort(Alert(code, detail))
