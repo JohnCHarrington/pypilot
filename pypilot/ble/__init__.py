@@ -12,4 +12,8 @@ Modules:
   trust_manager     pending trust requests, trust codes and the ble.trust.* values
   session           one per BLE connection on the pilot, with its own server connection
   reference_client  the Python reference client library
+  client_store      the reference client's key and trusted pilots, per user
+  client_link       the client side of the link interface, and its in-memory one
+  bleak_link        the bleak client link (laptops)
+  cli               pypilot_ble, the command-line tool
 """
