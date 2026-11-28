@@ -164,6 +164,10 @@ def wifi():
 def calibrationplot():
     return render_template('calibrationplot.html', async_mode=socketio.async_mode,pypilot_web_port=pypilot_web_port)
 
+@app.route('/bluetooth')
+def bluetooth():
+    return render_template('bluetooth.html', async_mode=socketio.async_mode, pypilot_web_port=pypilot_web_port)
+
 @app.route('/client')
 def client():
     return render_template('client.html', async_mode=socketio.async_mode,pypilot_web_port=pypilot_web_port)

@@ -440,6 +440,8 @@ $(document).ready(function() {
 
         $('#configuration_container').append('<p>Configure more settings with <a href="/client">pypilot client</a>');
 
+        $('#configuration_container').append('<p><a href="/bluetooth">' + _('Bluetooth') + '</a>');
+
         if(tinypilot)
             $('#configuration_container').append('<p><a href="/wifi">' + _('Configure Wifi') + '</a>');
 

@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+  <head>
+    <title>pypilot Bluetooth</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="static/w3.css">
+    <script type="text/javascript" src="static/jquery.min.js"></script>
+    <script type="text/javascript" src="static/socket.io.min.js"></script>
+    <script>
+      var pypilot_web_port = {{pypilot_web_port}};
+    </script>
+    <script type="text/javascript" src="static/bluetooth.js"></script>
+  </head>
+  <body>
+    <div class="w3-container">
+      <h2>{{_('Bluetooth')}}</h2>
+
+      <p id="ble_waiting">{{_('Waiting for the pypilot server')}}</p>
+      <p id="ble_unavailable" style="display: none">{{_('Bluetooth unavailable')}}</p>
+
+      <div id="ble_controls" style="display: none">
+        <p>
+          <label><input type="checkbox" id="ble_enabled" class="w3-check"> {{_('Bluetooth enabled')}}</label>
+        </p>
+        <p>
+          <label for="ble_name">{{_('Advertised name')}}</label>
+          <input type="text" id="ble_name" class="w3-input w3-border" style="max-width: 20em">
+        </p>
+        <p>
+          <label for="ble_max_clients">{{_('Maximum clients')}}</label>
+          <input type="number" id="ble_max_clients" min="1" max="5" step="1" class="w3-input w3-border" style="max-width: 6em">
+        </p>
+        <p>{{_('Status')}}: <span id="ble_status"></span></p>
+        <p>{{_('Pilot identity')}}: <code id="ble_identity"></code></p>
+
+        <div id="ble_request" class="w3-panel w3-pale-yellow w3-border" style="display: none">
+          <h3>{{_('Trust request')}}</h3>
+          <p>{{_('From')}}: <span id="ble_request_name"></span> (<span id="ble_request_address"></span>)</p>
+          <p>{{_('Trust code')}}: <b id="ble_trust_code" style="font-size: 2em; letter-spacing: .1em"></b></p>
+          <p>{{_('Time left')}}: <span id="ble_time_left"></span></p>
+          <p><button id="ble_deny" class="w3-button w3-red">{{_('Deny & ignore 1 h')}}</button></p>
+        </div>
+
+        <h3>{{_('Trusted clients')}}</h3>
+        <p id="ble_no_clients">{{_('No trusted clients')}}</p>
+        <table id="ble_clients" class="w3-table w3-bordered" style="display: none">
+          <thead>
+            <tr><th>{{_('Name')}}</th><th>{{_('Address')}}</th><th>{{_('Trusted')}}</th><th>{{_('Last connected')}}</th><th></th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <p><a href="/">{{_('back')}}</a>
+      <br>{{_('Connection')}}: <span id="connection"></span>
+    </div>
+  </body>
+</html>
