@@ -18,11 +18,14 @@ sessions that have just been established and republishes the two lists when
 they change (the trust store may also change elsewhere, e.g. a trust request
 being approved).
 """
+import logging
 import time
 
 from values import JSONValue
 
 from .record import REVOKED
+
+log = logging.getLogger('ble')
 
 
 class RevokeProperty(JSONValue):
@@ -90,7 +93,7 @@ class Access:
         client_id = client_id.lower()
         if self.trust_store.clients.pop(client_id, None) is not None:
             self.trust_store.save()
-            print('BLE: revoked trust from client ' + client_id)
+            log.info('BLE: revoked trust from client %s', client_id)
         for session, session_client in self.connected():
             if session_client == client_id:
                 session.abort(REVOKED, 'trust revoked')

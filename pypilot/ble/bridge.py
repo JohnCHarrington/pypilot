@@ -20,6 +20,7 @@ number of connected clients.
 """
 import asyncio
 import importlib
+import logging
 import multiprocessing
 import socket
 import time
@@ -28,6 +29,8 @@ from client import pypilotClient
 from values import BooleanProperty, JSONValue, RangeProperty
 
 DEPENDENCIES = ('cryptography', 'dbus_next')
+
+log = logging.getLogger('ble')
 
 
 def missing_dependency():
@@ -111,7 +114,8 @@ class BLEBridge:
         return t - self.pending_time >= self.SETTINGS_SETTLE_TIME
 
     def set_status(self, status, reason=''):
-        print('BLE: ' + status + (', ' + reason if reason else ''))
+        report = log.warning if status.startswith('error') else log.info
+        report('BLE: %s', status + (', ' + reason if reason else ''))
         self.status.set(status)
 
     def apply_settings(self):
@@ -273,11 +277,11 @@ class BLE:
         self.process = None
         reason = missing_dependency()
         if reason:
-            print(f'BLE: disabled, {reason}')
+            log.warning('BLE: disabled, %s', reason)
             return
         server = sensors.client.server
         if not server.multiprocessing:
-            print('BLE: disabled, server multiprocessing is off')
+            log.warning('BLE: disabled, server multiprocessing is off')
             return
         self.process = start_bridge_process(server)
 

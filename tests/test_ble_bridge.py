@@ -3,6 +3,7 @@ The BLE bridge: when it starts, the ble.* values it owns, and the pilot
 identity, observed through a real in-process pypilot server.
 """
 import asyncio
+import logging
 import os
 import socket
 import stat
@@ -20,6 +21,12 @@ from ble import bridge as ble_bridge
 from ble.trust_store import TrustStore
 
 SETTINGS = ('ble.enabled', 'ble.name', 'ble.max_clients')
+
+
+@pytest.fixture(autouse=True)
+def ble_log(caplog):
+    '''the bridge reports to the "ble" logger'''
+    caplog.set_level(logging.INFO, logger='ble')
 
 
 def start_bridge(real_server):
@@ -58,19 +65,19 @@ def no_process(monkeypatch):
 
 
 @pytest.mark.parametrize('module', ['cryptography', 'dbus_next'])
-def test_disabled_when_a_dependency_is_missing(module, monkeypatch, capsys, no_process):
+def test_disabled_when_a_dependency_is_missing(module, monkeypatch, caplog, no_process):
     monkeypatch.setitem(sys.modules, module, None)  # import now raises ImportError
     ble = ble_bridge.BLE(sensors())
     ble.poll()  # the autopilot carries on polling as normal
-    out = capsys.readouterr().out
+    out = caplog.text
     assert f'BLE: disabled, {module} failed to import' in out
     no_process.assert_not_called()
 
 
-def test_disabled_without_multiprocessing(capsys, no_process):
+def test_disabled_without_multiprocessing(caplog, no_process):
     ble = ble_bridge.BLE(sensors(multiprocessing=False))
     ble.poll()
-    assert 'BLE: disabled, server multiprocessing is off' in capsys.readouterr().out
+    assert 'BLE: disabled, server multiprocessing is off' in caplog.text
     no_process.assert_not_called()
 
 
@@ -154,14 +161,14 @@ def test_existing_identity_is_kept(real_server):
 
 # -- runtime enable and disable ---------------------------------------------
 
-def test_disabled_by_default_and_says_why(real_server, capsys):
+def test_disabled_by_default_and_says_why(real_server, caplog):
     bridge = start_bridge(real_server)
     settle(real_server, bridge)
     assert bridge.status.value == 'disabled'
-    assert 'BLE: disabled, ble.enabled is off' in capsys.readouterr().out
+    assert 'BLE: disabled, ble.enabled is off' in caplog.text
 
 
-def test_enabling_and_disabling_at_runtime(real_server, capsys):
+def test_enabling_and_disabling_at_runtime(real_server, caplog):
     bridge = start_bridge(real_server)
     w = watcher(real_server, 'ble.status')
     settle(real_server, bridge)
@@ -169,20 +176,20 @@ def test_enabling_and_disabling_at_runtime(real_server, capsys):
     real_server.pump(lambda: w.values.get('ble.status') == 'enabled', poll(bridge), w.receive)
     w.set('ble.enabled', False)
     real_server.pump(lambda: w.values.get('ble.status') == 'disabled', poll(bridge), w.receive)
-    out = capsys.readouterr().out
+    out = caplog.text
     assert out.count('BLE: disabled, ble.enabled is off') == 2
 
 
-def test_stored_settings_apply_without_starting_disabled_first(real_server, capsys):
+def test_stored_settings_apply_without_starting_disabled_first(real_server, caplog):
     real_server.write_config({'ble.enabled': True, 'ble.name': 'Moana', 'ble.max_clients': 2})
     bridge = start_bridge(real_server)
     settle(real_server, bridge)
     assert bridge.status.value == 'enabled'
     assert (bridge.name.value, bridge.max_clients.value) == ('Moana', 2)
-    assert 'BLE: disabled' not in capsys.readouterr().out
+    assert 'BLE: disabled' not in caplog.text
 
 
-def test_unusable_trust_store_reports_error(real_server, capsys):
+def test_unusable_trust_store_reports_error(real_server, caplog):
     with open(real_server.config_dir + 'ble_trust.json', 'w') as f:
         f.write('garbage')
     bridge = start_bridge(real_server)
@@ -191,6 +198,6 @@ def test_unusable_trust_store_reports_error(real_server, capsys):
     w.set('ble.enabled', True)
     real_server.pump(lambda: str(w.values.get('ble.status')).startswith('error: trust store'),
                      poll(bridge), w.receive)
-    assert 'BLE: error: trust store' in capsys.readouterr().out
+    assert 'BLE: error: trust store' in caplog.text
     with open(real_server.config_dir + 'ble_trust.json') as f:
         assert f.read() == 'garbage'  # never replaced: that would change the pilot identity
