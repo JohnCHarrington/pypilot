@@ -6,7 +6,9 @@ import pytest
 
 pytest.importorskip('cryptography')
 
-from ble_helpers import new_key, published_code, request_trust, wrong  # noqa: E402
+from ble_helpers import RawConnection, new_key, published_code, request_trust, wrong  # noqa: E402
+
+from ble import record, trust  # noqa: E402
 
 
 @pytest.fixture
@@ -28,6 +30,29 @@ def test_a_trust_code_expires_after_120_s_and_the_request_values_clear(pilot, tc
     pilot.clock.t += 1
     pilot.pump(lambda: client.closed and tcp.values['ble.trust.code'] == ''
                and tcp.values['ble.trust.request'] == '', client.poll, tcp.receive)
+    assert client.alert.name == 'expired'
+
+
+def test_a_request_not_finished_when_the_code_expires_gets_expired_even_mid_exchange(pilot, tcp):
+    sent = []
+
+    def stall_after_first_commit(packet):  # the client's link dies once the rounds start
+        sent.append(packet)
+        return [packet] if len(sent) == 1 else []
+
+    client = request_trust(pilot, new_key())
+    pilot.clock.t += 100
+    client.channel.connection.wire = stall_after_first_commit
+    client.enter_code(published_code(pilot))
+    pilot.pump(lambda: sent, client.poll)
+
+    pilot.clock.t += 19.9
+    pilot.pump(lambda: True, client.poll)
+    assert not client.closed
+
+    pilot.clock.t += .1  # 120 s after the request started
+    pilot.pump(lambda: client.closed and tcp.values.get('ble.trust.code') == ''
+               and tcp.values.get('ble.trust.request') == '', client.poll, tcp.receive)
     assert client.alert.name == 'expired'
 
 
@@ -75,8 +100,26 @@ def expire(pilot, address=ADDRESS):
     assert client.alert.name == 'expired'
 
 
-@pytest.mark.parametrize('end', [fail, expire])
-def test_after_a_failed_or_expired_request_the_same_address_waits_10_s(pilot, end):
+def hang_up(pilot, address=ADDRESS):
+    client = request_trust(pilot, new_key(), address=address)
+    assert not client.closed, client.alert
+    client.close()  # the client goes away mid-request
+    pilot.pump(lambda: pilot.bridge.trust.pending is None)
+
+
+def break_protocol(pilot, address=ADDRESS):
+    raw = RawConnection(pilot, address=address)
+    hello = trust.ClientTrust(new_key(), 'phone').start()[0]
+    raw.send(record.encode(hello.record_type, hello.body))
+    pilot.pump(lambda: raw.records(), raw.connection.poll)
+    raw.send(record.encode(record.HANDSHAKE, bytes([0x12, 5]) + bytes(16)))  # round 5, not 0
+    pilot.pump(lambda: raw.connection.closed, raw.connection.poll)
+    kind, body = raw.records()[-1]
+    assert record.Alert.from_body(body).name == 'protocol'
+
+
+@pytest.mark.parametrize('end', [fail, expire, hang_up, break_protocol])
+def test_after_a_request_that_ends_untrusted_the_same_address_waits_10_s(pilot, end):
     end(pilot)
     assert refused(pilot) == 'rate-limited'
     assert refused(pilot, address='02:00:00:00:00:BB') is None  # other addresses are not held up

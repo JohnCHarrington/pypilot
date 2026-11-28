@@ -11,9 +11,10 @@ established it opens its own localhost TCP connection to the pypilot server
                     queue; lines are taken from it as the link has room
 
 Before the session is established only handshake records are accepted. A
-handshake that takes longer than HANDSHAKE_TIMEOUT gets the timeout alert
-(or handshake.timeout, if the handshake sets one: a trust request waits for
-the user to type the trust code).
+handshake that takes longer than HANDSHAKE_TIMEOUT gets the timeout alert,
+unless the handshake sets a deadline (on the session's clock): a trust
+request waits for the user to type the trust code, and one not finished by
+its deadline, when the code expires, gets the expired alert.
 
 The outgoing queue is replaceable (Session(queue=...)): any object with
 push(line), pop() -> line or None and len(). push may raise record.Alert
@@ -25,7 +26,7 @@ import collections
 import socket
 
 from . import handshake as hs
-from .record import DATA, INTERNAL, PROTOCOL, TIMEOUT, Alert, RecordChannel
+from .record import DATA, EXPIRED, INTERNAL, PROTOCOL, TIMEOUT, Alert, RecordChannel
 from .scheduler import LatestValueQueue
 
 HANDSHAKE_TIMEOUT = 10.0
@@ -106,7 +107,11 @@ class Session:
             self._apply(self.handshake.receive(record_type, body))
 
     def _check_deadline(self):
-        if self.clock() - self.started > getattr(self.handshake, 'timeout', HANDSHAKE_TIMEOUT):
+        deadline = getattr(self.handshake, 'deadline', None)  # a trust request's expiry
+        if deadline is not None:
+            if self.clock() >= deadline:
+                raise Alert(EXPIRED, 'the trust code has expired')
+        elif self.clock() - self.started > HANDSHAKE_TIMEOUT:
             raise Alert(TIMEOUT, 'handshake not finished in time')
 
     def _apply(self, events):

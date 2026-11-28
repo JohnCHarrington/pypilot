@@ -54,7 +54,6 @@ ROUNDS = 20
 NONCE_SIZE = 16
 COMMITMENT_SIZE = 16
 MAX_NAME = 32
-EXCHANGE_TIME = 10.0  # seconds allowed for the rounds after the code expires
 C2P_INFO = b'pypilot-ble trust c2p v1'
 P2C_INFO = b'pypilot-ble trust p2c v1'
 
@@ -118,7 +117,8 @@ class PilotTrust:
     Installed as PilotHandshake.hello_handlers[TRUST_HELLO] (see
     trust_manager.TrustManager.attach). begin(name) starts the trust request
     or raises the refusal alert; it returns a request with .code (6 digits),
-    .expiry (seconds), .code_entered() when the client starts the rounds
+    .expiry (seconds), .deadline (on the session's clock: the handshake
+    becomes the session's deadline, see session.py), .code_entered() when the client starts the rounds
     (raises the expired alert if the code is too old), .failed() for a
     failed code check and
     .trusted(public_key) -> client id bytes once the client proved the code
@@ -141,7 +141,7 @@ class PilotTrust:
         self.ephemeral = crypto.generate_key()
         self.eP = crypto.public_key_bytes(self.ephemeral.public_key())
         self.round = 0
-        self.handshake.timeout = self.request.expiry + EXCHANGE_TIME  # the user types the code
+        self.handshake.deadline = self.request.deadline  # the user types the code; the rounds must end by then
         self.handshake.state = self._commit
         self.handshake.accepts = (HANDSHAKE,)
         pending = message(TRUST_PENDING, self.eP, self.request.expiry.to_bytes(2, 'big'))

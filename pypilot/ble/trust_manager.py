@@ -15,13 +15,14 @@ watch (web UI, LCD, LAN TCP clients, trusted BLE clients):
                      connection gets the ignored alert.
 
 Both clear when the request ends: the client became trusted, the code check
-failed (the code is used up; a new attempt needs a new request), the code
-expired (120 s, unless the client has started the rounds; the expired
-alert), it was denied, or the connection closed.
+failed (the code is used up; a new attempt needs a new request), it was not
+finished 120 s after it started (the expired alert, sent by the session,
+even if the client has started the rounds), it was denied, or the
+connection closed for any other reason (hung up, protocol error).
 
 A TRUST_HELLO is checked, in order, against the ignore list (ignored), the
-rate limit (rate-limited: the same address waits 10 s after a failed or
-expired request, and at most 6 requests a minute start overall) and the
+rate limit (rate-limited: the same address waits 10 s after any request
+that ended without it becoming trusted, except a deny, which ignores it; and at most 6 requests a minute start overall) and the
 pending request (busy: one at a time). Timing uses the injected monotonic
 clock; the wall clock is only for the published expiry and "trusted" time.
 
@@ -65,21 +66,19 @@ class DenyProperty(JSONValue):
 class TrustRequest:
     def __init__(self, manager, connection, name, code, expires, started):
         self.manager = manager
-        self.started = started  # the manager's clock
-        self.entered = False  # the client has started the exchange
         self.connection = connection
         self.name = name
         self.address = connection.address
         self.code = code
         self.expiry = EXPIRY
-        self.expires = expires  # wall clock
+        self.deadline = started + EXPIRY  # the manager's clock: the request must be done by then
+        self.expires = expires  # wall clock, for watchers
 
     def code_entered(self):
         '''the client's first commitment arrived; raise expired if too late'''
         if self.manager.expired(self):
             self.manager.end(self, failed=True)
             raise Alert(EXPIRED, 'the trust code has expired')
-        self.entered = True
 
     def failed(self):
         self.manager.end(self, failed=True)
@@ -136,7 +135,7 @@ class TrustManager:
         self.ignored = {a: t for a, t in self.ignored.items() if t > now}
 
     def expired(self, request):
-        return self.clock() - request.started >= EXPIRY
+        return self.clock() >= request.deadline
 
     def end(self, request, failed=False):
         if failed:
@@ -170,13 +169,11 @@ class TrustManager:
                 self.abort(request.connection, IGNORED, 'trust request denied')
 
     def poll(self):
-        '''end a request whose connection has gone, or whose code expired unused'''
+        '''end a request whose connection has gone without it becoming trusted
+
+        The session enforces the expiry: it sends the expired alert and
+        closes the connection once the request's deadline has passed.
+        '''
         request = self.pending
-        if not request:
-            return
-        if request.connection.closed:
-            self.end(request)
-        elif not request.entered and self.expired(request):
+        if request and request.connection.closed:  # hung up, expired, timed out or broke the protocol
             self.end(request, failed=True)
-            if self.abort:
-                self.abort(request.connection, EXPIRED, 'the trust code has expired')

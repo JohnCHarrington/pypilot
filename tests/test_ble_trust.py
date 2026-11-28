@@ -138,7 +138,7 @@ class Request:
     '''what the trust manager hands the pilot's exchange'''
 
     def __init__(self, code):
-        self.code, self.expiry = code, 120
+        self.code, self.expiry, self.deadline = code, 120, 120.0
         self.ended = False
 
     def code_entered(self):
