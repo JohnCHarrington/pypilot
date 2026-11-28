@@ -123,6 +123,7 @@ def test_overlay_shows_code_and_requester_name_while_request_pending(hat):
     lcd.page.display(True)
     assert '123456' in lcd.surface.texts
     assert any('Skipper phone' in t for t in lcd.surface.texts)
+    assert 'type code on device' in [' '.join(t.split()) for t in lcd.surface.texts]  # typed, not compared
 
 
 @pytest.mark.parametrize('end', ['empty', 'missing', 'disconnected'])

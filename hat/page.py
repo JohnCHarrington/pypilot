@@ -901,7 +901,7 @@ def valid_trust_code(code):
 
 class trustcode(page):
     # overlay shown while a BLE trust request is pending (ble.trust.code set)
-    # the skipper compares the code with the one on the requesting device
+    # the skipper types this code into the requesting device (the new client)
     def __init__(self, lcd, prev, code):
         super().__init__(_('trust request'))
         self.lcd = lcd
@@ -918,7 +918,7 @@ class trustcode(page):
         if name:
             self.fittext(rectangle(0, .2, 1, .12), name)
         self.fittext(rectangle(0, .35, 1, .3), self.code)
-        self.fittext(rectangle(0, .7, 1, .3), _('check code on device'), True)
+        self.fittext(rectangle(0, .7, 1, .3), _('type code on device'), True)
 
     def process(self):
         if not self.lcd.client.connection or \
