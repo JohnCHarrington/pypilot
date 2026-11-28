@@ -10,6 +10,8 @@ pytest.importorskip('cryptography')
 
 from ble_helpers import KEY, Lines, connected
 
+from ble.trust_store import fingerprint
+
 
 def watching(pilot, client, name):
     lines = Lines(client)
@@ -112,3 +114,29 @@ def test_disabling_stops_advertising(pilot, real_server):
     pilot.pump(lambda: not pilot.link.is_open, tcp.receive)
     assert not pilot.link.advertising
     assert pilot.link.advertising_calls == [True, False]
+
+
+# -- what the pilot advertises and serves in INFO ------------------------------
+
+def test_the_link_advertises_ble_name_and_the_fingerprint_prefix_and_serves_info(pilot, real_server):
+    fpr = fingerprint(pilot.identity)
+    name = pilot.bridge.name.value
+    assert pilot.link.name == name
+    assert pilot.link.fingerprint_prefix == fpr[:4]  # the scan response's service data
+    assert pilot.link.info == bytes([1]) + fpr + name.encode('utf-8')  # version | fingerprint | name
+
+
+def test_renaming_the_pilot_at_runtime_is_applied_to_the_link(pilot, real_server):
+    tcp = real_server.raw_client()
+    tcp.set('ble.name', 'Mōana II')
+    pilot.pump(lambda: pilot.link.name == 'Mōana II', tcp.receive)
+    assert pilot.link.info == bytes([1]) + fingerprint(pilot.identity) + 'Mōana II'.encode()
+    assert pilot.link.is_open and pilot.link.advertising
+
+
+def test_a_name_too_long_for_info_is_cut_at_a_character_to_fit_one_attribute(pilot, real_server):
+    tcp = real_server.raw_client()
+    tcp.set('ble.name', 'ā' * 300)  # 600 bytes of UTF-8
+    pilot.pump(lambda: pilot.link.name == 'ā' * 300, tcp.receive)
+    assert len(pilot.link.info) == 511  # 512 would split the 240th character
+    assert pilot.link.info[33:].decode('utf-8') == 'ā' * 239

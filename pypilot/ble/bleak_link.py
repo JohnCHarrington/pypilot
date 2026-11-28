@@ -6,9 +6,9 @@ in a background thread, and the link.Connection methods are called from the
 tool's thread: send() queues a packet for an ordered writer task, notified
 packets wait in a deque until poll() delivers them.
 
-GATT (spec #3): RX write-without-response client to pilot, TX notify pilot
-to client, both on the pypilot service; the scan response's service data
-holds the first 4 bytes of the pilot identity fingerprint.
+GATT (spec #3, gatt.py): RX write-without-response client to pilot, TX
+notify pilot to client, both on the pypilot service; the scan response's
+service data holds the first 4 bytes of the pilot identity fingerprint.
 """
 import asyncio
 import collections
@@ -17,13 +17,9 @@ import time
 
 from bleak import BleakClient, BleakScanner
 
-from .client_link import FINGERPRINT_PREFIX, Advertisement
+from .client_link import Advertisement
+from .gatt import FINGERPRINT_PREFIX, RX_UUID, SERVICE_UUID, TX_UUID
 from .link import MIN_MTU, payload_size
-
-SERVICE_UUID = 'be508a6e-b8bc-404c-bb7a-413894ede7e2'
-RX_UUID = 'be508a6e-0001-404c-bb7a-413894ede7e2'
-TX_UUID = 'be508a6e-0002-404c-bb7a-413894ede7e2'
-INFO_UUID = 'be508a6e-0003-404c-bb7a-413894ede7e2'
 
 MAX_PENDING_WRITES = 8  # beyond this send() reports backpressure
 CONNECT_TIMEOUT = 20

@@ -11,8 +11,9 @@ Trust requests and the ble.trust.* values are the trust manager's
 (trust_manager.py); the bridge attaches it to every connection's handshake.
 
 The bridge takes the BLE link (link.py) and a clock as arguments, so tests
-run it on the in-memory link with an injected clock. It opens the link
-while enabled and runs one Session (session.py) per connection, up to
+run it on the in-memory link with an injected clock. It gives the link
+ble.name and the pilot identity to advertise and serve (gatt.py), again
+whenever ble.name changes, and opens the link while enabled and runs one Session (session.py) per connection, up to
 ble.max_clients: below the cap it advertises, at the cap it stops and a
 further connection gets the busy alert. ble.status says which, with the
 number of connected clients.
@@ -69,6 +70,7 @@ class BLEBridge:
         self.trust_store = None
         self.trust_store_error = None
         self.applied = None  # the settings the current status reflects
+        self.link_name = None  # the ble.name the link was last given
         self.wake_event = None
 
     async def setup(self):
@@ -115,6 +117,7 @@ class BLEBridge:
     def apply_settings(self):
         if self.applied is None and not self.settings_settled():
             return
+        self.apply_pilot_info()
         enabled = self.enabled.value
         if enabled == self.applied:
             return
@@ -129,6 +132,16 @@ class BLEBridge:
             self.update_advertising()
         else:
             self.set_status('enabled')
+
+    def apply_pilot_info(self):
+        '''tell the link what to advertise and serve in INFO: ble.name and the pilot identity'''
+        name = self.name.value if isinstance(self.name.value, str) else str(self.name.value)
+        if not (self.link and self.trust_store) or name == self.link_name:
+            return
+        from . import gatt, trust_store
+        fingerprint = trust_store.fingerprint(self.trust_store.identity.public_key())
+        self.link.set_pilot_info(name, fingerprint[:gatt.FINGERPRINT_PREFIX], gatt.info_value(fingerprint, name))
+        self.link_name = name
 
     def update_advertising(self):
         '''advertise while below ble.max_clients; status shows it and the client count'''

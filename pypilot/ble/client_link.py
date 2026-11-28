@@ -12,11 +12,11 @@ pump function from wait() so the pilot side runs in the same thread.
 import collections
 import time
 
+from .gatt import FINGERPRINT_PREFIX
+
 # what a scan sees: the scan response's service data carries the first
 # 4 bytes of the pilot identity fingerprint (None if it is missing)
 Advertisement = collections.namedtuple('Advertisement', 'address name fingerprint_prefix')
-
-FINGERPRINT_PREFIX = 4
 
 
 class MemoryClientLink:

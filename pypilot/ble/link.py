@@ -8,6 +8,13 @@ pilot and client sides:
                            is called for each new one
       close()              stop accepting and close every connection
       is_open
+      set_pilot_info(name, fingerprint_prefix, info)
+                           what to advertise and serve (gatt.py): name
+                           (ble.name) as the short local name, the 4-byte
+                           fingerprint prefix as the scan response's service
+                           data, info as the INFO characteristic's value. The
+                           bridge calls it before open and whenever ble.name
+                           changes, open or not
       set_advertising(on)  start or stop advertising; the bridge calls it as the
                            client count crosses ble.max_clients. Opening does
                            not advertise, closing stops it
@@ -129,6 +136,7 @@ class MemoryLink:
         self.is_open = False
         self.advertising = False
         self.advertising_calls = []  # every set_advertising(on), for tests
+        self.name = self.fingerprint_prefix = self.info = None  # the last set_pilot_info
         self.on_connect = None
         self.connections = []  # pilot-side ends
         self.addresses = 0
@@ -143,6 +151,9 @@ class MemoryLink:
         for connection in self.connections:
             connection.close()
         self.connections = []
+
+    def set_pilot_info(self, name, fingerprint_prefix, info):
+        self.name, self.fingerprint_prefix, self.info = name, bytes(fingerprint_prefix), bytes(info)
 
     def set_advertising(self, advertising):
         self.advertising_calls.append(bool(advertising))
